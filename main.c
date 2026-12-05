@@ -1,53 +1,107 @@
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define CMDSIZE 1024
+#define INIT_ARG_CAPACITY 2
 #define PS1 "myshell>"
 
 int main(void) {
-	while (1) {
-		char *prompt;
-		size_t size = 0;
-		ssize_t len;
-		pid_t pid;
-		int status;
+    while (1) {
+        char *input_line = NULL;
+        size_t input_capacity = 0;
+        pid_t child_pid;
+        int child_status;
 
-		// display prompt
-		printf("%s", PS1);
+        printf("%s", PS1);
+        fflush(stdout);
 
-		// input prompt
-		len = getline(&prompt, &size, stdin);
-		prompt[strcspn(prompt, "\n")] = '\0';
+        // input
+        if (getline(&input_line, &input_capacity, stdin) < 0) {
+            free(input_line);
+            break;
+        }
 
-		// parse propt
-		char *command[CMDSIZE];
-		char *token = strtok(prompt, " ");
-		int count = 0;
-		while (token != NULL) {
-			command[count++] = token;
-			token = strtok(NULL, " ");
-		}
-		command[count] = NULL;
+        input_line[strcspn(input_line, "\n")] = '\0';
 
-		// exit
-		if (strcmp(command[0], "exit") == 0) {
-			exit(0);
-		}
+        // parse input
+        int arg_capacity = INIT_ARG_CAPACITY;
+        char **argv = malloc(arg_capacity * sizeof(char *));
 
-		// run command
-		pid = fork();	
-		
-		// if child run command
-		if (pid == 0) {
-			execvp(command[0], command);
-		}
+        if (argv == NULL) {
+            perror("malloc");
+            free(input_line);
+            exit(1);
+        }
 
-		// wait child process
-		wait(&status);
-	}
+        char *arg = strtok(input_line, " ");
+        int argc = 0;
 
-	return 0;
+        while (arg != NULL) {
+            if (argc + 1 >= arg_capacity) {
+                arg_capacity *= 2;
+
+                char **tmp = realloc(
+                    argv,
+                    arg_capacity * sizeof(char *)
+                );
+
+                if (tmp == NULL) {
+                    perror("realloc");
+                    free(argv);
+                    free(input_line);
+                    exit(1);
+                }
+
+                argv = tmp;
+            }
+
+            argv[argc++] = arg;
+            arg = strtok(NULL, " ");
+        }
+
+        argv[argc] = NULL;
+
+        if (argc == 0) {
+            free(argv);
+            free(input_line);
+            continue;
+        }
+
+        // exit
+        if (strcmp(argv[0], "exit") == 0) {
+            free(argv);
+            free(input_line);
+            break;
+        }
+
+        // fork
+        child_pid = fork();
+
+        if (child_pid < 0) {
+            perror("fork");
+            free(argv);
+            free(input_line);
+            continue;
+        }
+
+        // child process
+        if (child_pid == 0) {
+            execvp(argv[0], argv);
+
+            perror("execvp");
+            _exit(127);
+        }
+
+        // parent process
+        waitpid(child_pid, &child_status, 0);
+
+        free(argv);
+        free(input_line);
+    }
+
+    return 0;
 }
+
