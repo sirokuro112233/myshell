@@ -4,13 +4,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define BUFSIZE 1024
 #define CMDSIZE 1024
 #define PS1 "myshell>"
 
 int main(void) {
 	while (1) {
-		char prompt[BUFSIZE];
+		char *prompt;
+		size_t size = 0;
+		ssize_t len;
 		pid_t pid;
 		int status;
 
@@ -18,7 +19,7 @@ int main(void) {
 		printf("%s", PS1);
 
 		// input prompt
-		fgets(prompt, BUFSIZE, stdin);
+		len = getline(&prompt, &size, stdin);
 		prompt[strcspn(prompt, "\n")] = '\0';
 
 		// parse propt
